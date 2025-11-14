@@ -1,0 +1,398 @@
+---
+title: "STA302 Final project part 1"
+author: "Group 36: Betty Li, Thomas Li, Alex Ye"
+date: "`r Sys.Date()`"
+output: pdf_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+# Basic data exploration and cleaning
+```{r}
+library(tidyverse)
+#load the data into Rstudio
+data = read.csv("Life Expectancy Data.csv", header=T)
+cleaned_data = na.omit(data)
+#summary of variables that will be used in the model
+summary(cleaned_data[, c(4, 11, 5, 7, 21, 22)])
+table(cleaned_data$Status)
+```
+
+```{r}
+#Histogram of response
+hist(cleaned_data$Life.expectancy, 
+     main= "Histogram",
+     xlab = "Life expectancy")
+```
+```{r}
+#write cleaned data as csv file
+write.csv(cleaned_data, "cleaned_data.csv", row.names = FALSE)
+
+n = nrow(cleaned_data)
+
+set.seed(1)
+train_indices = sample(1:n, 
+                       floor(.5 * n),
+                       replace = F)
+
+train = cleaned_data[train_indices, ]
+test = cleaned_data[-train_indices, ]
+
+#install.packages(psych)
+library(psych)
+describe(train)
+describe(test)
+
+```
+
+```{r}
+attach(train)
+par(mfrow=c(3,3))
+hist(Life.expectancy, breaks=10, main="Life Expectancy")
+hist(BMI, breaks=10, main="BMI")
+hist(Adult.Mortality, breaks=10, main="Adult Mortality")
+hist(Income.composition.of.resources, breaks=10, main="Income Composition of Resources")
+hist(Schooling, breaks=10, main="Schooling")
+hist(Alcohol, breaks=10, main="Alcohol")
+boxplot(train$Life.expectancy ~ train$Status,
+        main = "Life Expectancy vs Country Status",
+        xlab = "Counrty Status", ylab = "Life Expectancy", names = c("Developing", "Developed"))
+```
+
+# Fitting linear regression model
+```{r}
+#fitting model
+model1 = lm(Life.expectancy ~ BMI + Adult.Mortality + Alcohol + Income.composition.of.resources + Schooling + Status, data = train) 
+summary(model1)
+```
+
+#residuals vs fitted value
+```{r}
+par(mfrow = c(2, 2))
+plot(model1, which = c(1, 2, 3, 4))
+```
+
+#residuals vs predictor variables1
+```{r}
+residual1 = resid(model1)
+plot(train$Schooling, residual1,
+     main = "Residuals vs Schooling",
+     xlab = "Schooling", ylab = "Residuals")
+```
+
+```{r}
+plot(train$BMI, residual1,
+     main = "Residuals vs BMI",
+     xlab = "BMI", ylab = "Residual9s")
+```
+
+```{r}
+plot(train$Adult.Mortality, residual1,
+     main = "Residuals vs Adult Mortality (Model 1)",
+     xlab = "Adult Mortality", ylab = "Residuals")
+```
+
+```{r}
+plot(train$Alcohol, residual1,
+     main = "Residuals vs Alcohol (Model 1)",
+     xlab = "Alcohol", ylab = "Residuals")
+```
+
+```{r}
+plot(train$Income.composition.of.resources, residual1,
+     main = "Residuals vs Income Composition of Resources",
+     xlab = "Income Composition of Resources", ylab = "Residuals")
+```
+
+```{r}
+boxplot(residual1 ~ train$Status,
+        main = "Residuals vs Country Status",
+        xlab = "Counrty Status", ylab = "Residuals", names = c("Developing", "Developed"))
+```
+
+```{r}
+install.packages("car", dependencies = TRUE)
+library(car)
+vif(model1)
+
+p1 = length(coef(model1)) - 1
+n = nrow(train)
+cbind(summary(model1)$adj.r.squared, 
+      extractAIC(model1, k = 2)[2],
+      extractAIC(model1, k = log(n))[2])
+```
+
+# Find leverage, outliers, and influential points
+```{r}
+problem_obs <- function(model, data){
+  p <- length(coef(model)) - 1
+  #leverage cutoff
+  h_cut <- 2*(p+1)/n
+  print("Leverage")
+  print(which(hatvalues(model) > h_cut))
+  #outlier
+  print("Outliers")
+  print(which(rstandard(model) > 4 | rstandard(model) < -4))
+  #cooks cutoff
+  D_cut <- qf(0.5, p+1, n-p-1)
+  print("Cooks0-0")
+  print(which(cooks.distance(model) > D_cut))
+  #DFFITS cutoff
+  fits_cut <- 2*sqrt((p+1)/n)
+  print("DFFITS")
+  print(which(abs(dffits(model)) > fits_cut))
+  #DEBETAS cutoff
+  beta_cut <- 2/sqrt(n)
+  for(i in 1:(p+1)){
+    print(paste0("Beta", i-1))
+    print(which(abs(dfbetas(model)[,i]) > beta_cut))
+  }
+}
+
+problem_obs(model1, train)
+```
+
+```{r}
+#fitting model
+train$SqrtMortality = sqrt(train$Adult.Mortality)
+train$SqrtAlcohol = sqrt(train$Alcohol)
+model2 = lm(Life.expectancy ~ BMI + SqrtMortality + SqrtAlcohol + Income.composition.of.resources + Schooling + Status, data = train) 
+summary(model2)
+```
+
+```{r}
+par(mfrow = c(2, 2))
+plot(model2, which = c(1, 2, 3, 4))
+```
+
+```{r}
+residual2 = resid(model2)
+plot(train$Schooling, residual2,
+     main = "Residuals vs Schooling",
+     xlab = "Schooling", ylab = "Residuals")
+```
+
+```{r}
+plot(train$BMI, residual2,
+     main = "Residuals vs BMI",
+     xlab = "BMI", ylab = "Residuals")
+```
+
+```{r}
+plot(train$SqrtMortality, residual2,
+     main = "Residuals vs Sqrt(Adult Mortality) (Model 2)",
+     xlab = "Sqrt(Adult Mortality)", ylab = "Residuals")
+```
+
+```{r}
+plot(train$SqrtAlcohol, residual2,
+     main = "Residuals vs Sqrt(Alcohol) (Model 2)",
+     xlab = "Sqrt(Alcohol)", ylab = "Residuals")
+```
+
+```{r}
+plot(train$Income.composition.of.resources, residual2,
+     main = "Residuals vs Income Composition of Resources",
+     xlab = "Income Composition of Resources", ylab = "Residuals")
+```
+
+```{r}
+boxplot(residual2 ~ train$Status,
+        main = "Residuals vs Country Status",
+        xlab = "Counrty Status", ylab = "Residuals", names = c("Developing", "Developed"))
+```
+
+```{r}
+vif(model2)
+
+p2 = length(coef(model2)) - 1
+n = nrow(train)
+cbind(summary(model2)$adj.r.squared, 
+      extractAIC(model2, k = 2)[2],
+      extractAIC(model2, k = log(n))[2])
+```
+
+
+```{r}
+problem_obs(model2, train)
+```
+
+```{r}
+model3 = lm(Life.expectancy ~ BMI + SqrtAlcohol + Income.composition.of.resources + Schooling + Status, data = train) 
+summary(model3)
+```
+
+```{r}
+par(mfrow = c(2, 2))
+plot(model3, which = c(1, 2, 3, 4))
+```
+
+```{r}
+residual3 = resid(model3)
+plot(train$Schooling, residual3,
+     main = "Residuals vs Schooling",
+     xlab = "Schooling", ylab = "Residuals")
+```
+
+```{r}
+plot(train$BMI, residual3,
+     main = "Residuals vs BMI",
+     xlab = "BMI", ylab = "Residuals")
+```
+
+```{r}
+plot(train$SqrtAlcohol, residual3,
+     main = "Residuals vs Sqrt(Alcohol)",
+     xlab = "Sqrt(Alcohol)", ylab = "Residuals")
+```
+
+```{r}
+plot(train$Income.composition.of.resources, residual3,
+     main = "Residuals vs Income Composition of Resources",
+     xlab = "Income Composition of Resources", ylab = "Residuals")
+```
+
+```{r}
+boxplot(residual3 ~ train$Status,
+        main = "Residuals vs Country Status",
+        xlab = "Counrty Status", ylab = "Residuals", names = c("Developing", "Developed"))
+```
+
+```{r}
+vif(model3)
+
+p2 = length(coef(model3)) - 1
+n = nrow(train)
+cbind(summary(model3)$adj.r.squared, 
+      extractAIC(model3, k = 2)[2],
+      extractAIC(model3, k = log(n))[2])
+```
+
+```{r}
+problem_obs(model3, train)
+```
+
+```{r}
+model4 = lm(Life.expectancy ~ SqrtAlcohol + Income.composition.of.resources + Schooling, data = train) 
+summary(model4)
+```
+
+```{r}
+par(mfrow = c(2, 2))
+plot(model4, which = c(1, 2, 3, 4))
+```
+
+```{r}
+vif(model4)
+
+p2 = length(coef(model4)) - 1
+n = nrow(train)
+cbind(summary(model4)$adj.r.squared, 
+      extractAIC(model4, k = 2)[2],
+      extractAIC(model4, k = log(n))[2])
+```
+
+```{r}
+problem_obs(model4, train)
+```
+
+#Perform partial F-test
+```{r}
+anova(model4, model3)
+```
+
+# response variable vs fitted values
+```{r}
+life_expectancy = train$Life.expectancy
+fitted_values = fitted(model3)
+
+plot(fitted_values, life_expectancy,
+     main = "Life expectancy vs Fitted Values",
+     xlab = "Fitted values", ylab = "Life expectancy(Year)")
+abline(0, 1, 
+       col=c("blue"), lty=1)
+legend("bottomright", legend=c("y = x line"),
+       col=c("blue"), lty=1)
+```
+
+```{r}
+summary(train)
+plot(train[, c(11,24,21,22,3)], col="cadetblue")
+```
+
+#test the model
+```{r}
+test$SqrtAlcohol = sqrt(test$Alcohol)
+test_model1 = lm(Life.expectancy ~ BMI + SqrtAlcohol + Income.composition.of.resources + Schooling + Status, data = test) 
+summary(test_model1)
+```
+
+
+```{r}
+library(MASS)
+stepAIC(lm(Life.expectancy ~ BMI + SqrtAlcohol + Income.composition.of.resources + Schooling + Status, data = test[, -1]),
+        direction = "both" , k = 2)
+```
+
+```{r}
+test_life_expectancy = test$Life.expectancy
+test_fitted_values = fitted(test_model1)
+plot(test_fitted_values, test_life_expectancy,
+     main = "Life expectancy vs Fitted Values",
+     xlab = "Fitted values", ylab = "Life expectancy(Year)")
+abline(0, 1, 
+       col=c("blue"), lty=1)
+legend("bottomright", legend=c("y = x line"),
+       col=c("blue"), lty=1)
+```
+
+```{r}
+plot(test[, c(11,23,21,22,3)], col="cadetblue")
+```
+
+
+```{r}
+par(mfrow = c(2, 2))
+plot(test_model1, which = c(1, 2, 3, 4))
+```
+
+```{r}
+test_residual = resid(test_model1)
+plot(test$Schooling, test_residual,
+     main = "Residuals vs Schooling",
+     xlab = "Schooling", ylab = "Residuals")
+```
+
+```{r}
+plot(test$BMI, test_residual,
+     main = "Residuals vs BMI",
+     xlab = "BMI", ylab = "Residuals")
+```
+
+```{r}
+plot(test$Income.composition.of.resources, test_residual,
+     main = "Residuals vs Income Composition of Resources",
+     xlab = "Income Composition of Resources", ylab = "Residuals")
+```
+
+```{r}
+boxplot(test_residual ~ test$Status,
+        main = "Residuals vs Country Status",
+        xlab = "Counrty Status", ylab = "Residuals", names = c("Developing", "Developed"))
+```
+
+```{r}
+vif(test_model1)
+
+n = nrow(test)
+cbind(summary(test_model1)$adj.r.squared, 
+      extractAIC(test_model1, k = 2)[2],
+      extractAIC(test_model1, k = log(n))[2])
+```
+
+# Find leverage, outliers, and influential points
+```{r}
+problem_obs(model5, train)
+```
